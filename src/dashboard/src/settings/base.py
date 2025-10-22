@@ -25,6 +25,7 @@ import logging
 import logging.config
 import os
 
+from django.core.exceptions import ImproperlyConfigured
 from django.utils.translation import ugettext_lazy as _
 from six import StringIO
 
@@ -65,6 +66,11 @@ CONFIG_MAPPING = {
     "shibboleth_authentication": {
         "section": "Dashboard",
         "option": "shibboleth_authentication",
+        "type": "boolean",
+    },
+    "cas_authentication": {
+        "section": "Dashboard",
+        "option": "cas_authentication",
         "type": "boolean",
     },
     "ldap_authentication": {
@@ -125,6 +131,7 @@ elasticsearch_timeout = 10
 search_enabled = true
 gearman_server = 127.0.0.1:4730
 shibboleth_authentication = False
+cas_authentication = False
 ldap_authentication = False
 storage_service_client_timeout = 86400
 storage_service_client_quick_timeout = 5
@@ -501,13 +508,37 @@ if SHIBBOLETH_AUTHENTICATION:
 
     from .components.shibboleth_auth import *  # noqa
 
-
 LDAP_AUTHENTICATION = config.get("ldap_authentication")
 if LDAP_AUTHENTICATION:
     ALLOW_USER_EDITS = False
     AUTHENTICATION_BACKENDS.insert(0, "components.accounts.backends.CustomLDAPBackend")
 
     from .components.ldap_auth import *  # noqa
+
+CAS_AUTHENTICATION = config.get("cas_authentication")
+if CAS_AUTHENTICATION:
+    # CAS circumvents the Archivematica login screen and prevents usage
+    # of other authentication methods, so we raise an exception if a
+    # single sign-on option other than CAS is enabled.
+    if SHIBBOLETH_AUTHENTICATION or LDAP_AUTHENTICATION:
+        raise ImproperlyConfigured(
+            "CAS authentication is not supported in tandem with other single "
+            "sign-on methods. Please disable other Archivematica SSO settings "
+            "(e.g. Shibboleth, LDAP) before proceeding."
+        )
+
+    ALLOW_USER_EDITS = False
+    INSTALLED_APPS += ["django_cas_ng"]
+
+    AUTHENTICATION_BACKENDS += ["components.accounts.backends.CustomCASBackend"]
+
+    # Insert CAS after the authentication middleware
+    MIDDLEWARE.insert(
+        MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware") + 1,
+        "django_cas_ng.middleware.CASMiddleware",
+    )
+
+    from .components.cas_auth import *  # noqa
 
 PROMETHEUS_ENABLED = config.get("prometheus_enabled")
 if PROMETHEUS_ENABLED:

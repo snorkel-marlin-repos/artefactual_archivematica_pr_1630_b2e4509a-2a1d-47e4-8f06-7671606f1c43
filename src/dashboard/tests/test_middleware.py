@@ -40,7 +40,8 @@ class ConfigurationCheckMiddlewareTestCase(TestCase):
 
         response = self.client.get(reverse("main:main_index"))
 
-        self.assertRedirects(response, settings.LOGIN_URL)
+        if not settings.CAS_AUTHENTICATION:
+            self.assertRedirects(response, settings.LOGIN_URL)
 
     def test_authenticated_user_passes(self):
         helpers.set_setting("dashboard_uuid", "test-uuid")
